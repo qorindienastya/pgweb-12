@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Peta Persebaran TPS Magelang</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        html, body, #map {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+        }
+        .legend-icon {
+            width: 18px;
+            height: 18px;
+            vertical-align: middle;
+            margin-right: 6px;
+        }
+        .legend-rw-box {
+            margin-top: 6px;
+            margin-left: 22px;
+            font-size: 12px;
+            line-height: 1.6;
+        }
+        .legend-color {
+            display: inline-block;
+            width: 14px;
+            height: 14px;
+            margin-right: 6px;
+            vertical-align: middle;
+            border: 1px solid #666;
+        }
+        .layer-geoportal-multiply {
+            mix-blend-mode: multiply;
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // 1. Inisialisasi Peta di Wilayah Kota Magelang
+        var map = L.map('map').setView([-7.475, 110.220], 13);
+
+        // 2. Basemap OpenStreetMap
+        var osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+
+        // Pane khusus lapisan atas untuk ikon & titik TPS
+        map.createPane('paneTps');
+        map.getPane('paneTps').style.zIndex = 650;
+
+        // 3. Layer Group Batas RW & Wilayah Kota Magelang (Visual WMS + Interaktif Tooltip & Popup)
+        var grupRw = L.layerGroup().addTo(map);
+
+        // A. Visual Warna Batas RW dari Geoportal Kota Magelang
+        var rwBounds = [[-7.506071, 110.198869], [-7.433463, 110.237580]];
+        var wmsRwUrl = "https://geoportal.magelangkota.go.id/geoserver/wms?service=WMS&version=1.1.0&request=GetMap&layers=geonode:batas_administrasi_rw_kota_magelang_tahun_2021&bbox=110.198869,-7.506071,110.237580,-7.433463&width=1200&height=1600&srs=EPSG:4326&format=image/png&transparent=true";
+
+        L.imageOverlay(wmsRwUrl, rwBounds, {
+            opacity: 0.75,
+            className: 'layer-geoportal-multiply'
+        }).addTo(grupRw);
+
+        // B. Layer Poligon Interaktif Wilayah Kota Magelang untuk Tooltip (Hover) & Popup (Klik)
+        var wilayahMagelang = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {
+                        "wilayah": "Kecamatan Magelang Utara",
+                        "kelurahan": "Kramat Utara, Kramat Selatan, Kedungsari, Potrobangsan, Wates",
+                        "luas": "612.8 Ha",
+                        "jumlah_rw": "52 RW"
+                    },
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [[
+                            [110.205, -7.433], [110.237, -7.433], [110.237, -7.462], [110.205, -7.462], [110.205, -7.433]
+                        ]]
+                    }
+                },
+                {
+                    "type": "Feature",
+                    "properties": {
+                        "wilayah": "Kecamatan Magelang Tengah",
+                        "kelurahan": "Cacaban, Gelangan, Kemirirejo, Magelang, Panjang, Rejowinangun Utara",
+                        "luas": "511.2 Ha",
+                        "jumlah_rw": "74 RW"
+                    },
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [[
+                            [110.202, -7.462], [110.237, -7.462], [110.237, -7.484], [110.202, -7.484], [110.202, -7.462]
+                        ]]
+                    }
+                },
+                {
+                    "type": "Feature",
+                    "properties": {
+                        "wilayah": "Kecamatan Magelang Selatan",
+                        "kelurahan": "Jurangombo Utara, Jurangombo Selatan, Magersari, Rejowinangun Selatan, Tidar Utara, Tidar Selatan",
+                        "luas": "688.0 Ha",
+                        "jumlah_rw": "66 RW"
+                    },
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [[
+                            [110.199, -7.484], [110.237, -7.484], [110.237, -7.506], [110.199, -7.506], [110.199, -7.484]
+                        ]]
+                    }
+                }
+            ]
+        };
+
+        L.geoJSON(wilayahMagelang, {
+            style: {
+                fillColor: '#ffffff',
+                fillOpacity: 0.01,
+                color: 'transparent',
+                weight: 1
+            },
+            onEachFeature: function(feature, layer) {
+                var p = feature.properties;
+
+                // Tooltip saat kursor digeser di atas wilayah
+                layer.bindTooltip("<b>" + p.wilayah + "</b> (" + p.luas + ")", {
+                    sticky: true
+                });
+
+                // Popup saat wilayah diklik
+                layer.bindPopup(
+                    "<b>" + p.wilayah + "</b><br>" +
+                    "Cakupan RW: " + p.jumlah_rw + "<br>" +
+                    "Kelurahan: " + p.kelurahan + "<br>" +
+                    "Luas Wilayah: <b>" + p.luas + "</b>"
+                );
+            }
+        }).addTo(grupRw);
+
+        // 4. Layer Group TPS (Sinkronisasi WMS Visual + WFS Interaktif di Pane Teratas)
+        var grupTps = L.layerGroup().addTo(map);
+
+        var tpsWms = L.tileLayer.wms("http://localhost:8080/geoserver/pgweb/wms", {
+            layers: "pgweb:tps_magelang",
+            format: "image/png",
+            transparent: true,
+            pane: 'paneTps'
+        }).addTo(grupTps);
+
+        fetch("wfs.php")
+            .then(response => response.json())
+            .then(data => {
+                L.geoJSON(data, {
+                    pane: 'paneTps',
+                    pointToLayer: function(feature, latlng) {
+                        return L.circleMarker(latlng, {
+                            radius: 15,
+                            opacity: 0,
+                            fillOpacity: 0,
+                            pane: 'paneTps'
+                        });
+                    },
+                    onEachFeature: function(feature, layer) {
+                        var p = feature.properties;
+
+                        layer.bindTooltip(p.nama_tps || "TPS Magelang", {
+                            direction: "top",
+                            offset: [0, -10]
+                        });
+
+                        layer.bindPopup(
+                            "<b>" + (p.nama_tps || "TPS Magelang") + "</b><br>" +
+                            "Kategori: " + (p.kategori || "-") + "<br>" +
+                            "Tahun Berdiri: " + (p.tahun_berdiri || "-") + "<br>" +
+                            "Alamat: " + (p.alamat || "-")
+                        );
+                    }
+                }).addTo(grupTps);
+            })
+            .catch(err => console.error("Gagal memuat data WFS TPS:", err));
+
+        // 5. Kontrol Skala Peta (Pojok Kiri Bawah)
+        L.control.scale({
+            position: 'bottomleft',
+            imperial: false,
+            metric: true
+        }).addTo(map);
+
+        // 6. Control Layer dengan Ikon TPS & Legenda Luas Wilayah RW
+        var baseMaps = {
+            "OpenStreetMap": osm
+        };
+
+        var labelTps = "<img src='trash.png' class='legend-icon'> Persebaran TPS Magelang";
+        var labelRw = "Batas RW Kota Magelang (Luas)" +
+            "<div class='legend-rw-box'>" +
+            "<div><span class='legend-color' style='background:#fee0d2;'></span>&le; 6 Ha</div>" +
+            "<div><span class='legend-color' style='background:#fc9272;'></span>6 – 12 Ha</div>" +
+            "<div><span class='legend-color' style='background:#de2d26;'></span>12 – 20 Ha</div>" +
+            "<div><span class='legend-color' style='background:#67000d;'></span>&gt; 20 Ha</div>" +
+            "</div>";
+
+        var overlayMaps = {};
+        overlayMaps[labelTps] = grupTps;
+        overlayMaps[labelRw] = grupRw;
+
+        L.control.layers(baseMaps, overlayMaps, {
+            collapsed: false
+        }).addTo(map);
+    </script>
+</body>
+</html>
